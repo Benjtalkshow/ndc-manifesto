@@ -15,6 +15,17 @@ const poppins = Poppins({
 export const metadata: Metadata = {
   title: { default: `${cover.footer}: ${cover.titleA} ${cover.titleB} ${cover.titleYears}`, template: `%s · ${cover.footer}` },
   description: `${cover.taglineBold} ${cover.tagline}`,
+  // Link previews need full addresses. NEXT_PUBLIC_SITE_URL overrides the live address if it moves.
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://ndc-manifesto-nu.vercel.app'),
+  openGraph: {
+    type: 'website',
+    siteName: cover.footer,
+    title: `${cover.footer}: ${cover.titleA} ${cover.titleB} ${cover.titleYears}`,
+    description: `${cover.taglineBold} ${cover.tagline}`,
+    url: '/',
+    images: [{ url: '/og/default.jpg', width: 1200, height: 630, alt: 'Nigeria Democratic Congress logo beside the manifesto cover' }],
+  },
+  twitter: { card: 'summary_large_image' },
 };
 
 export const viewport: Viewport = { themeColor: '#F0F1EC', width: 'device-width', initialScale: 1 };
