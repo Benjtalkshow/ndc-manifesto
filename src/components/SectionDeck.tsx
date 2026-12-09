@@ -6,7 +6,7 @@ import { buildGroups, paginate, PageView } from './atoms';
 import type { Doors, Metrics } from './atoms';
 import { useChrome } from './Chrome';
 import { Deck } from './Deck';
-import { SharePicker } from './Share';
+import { shareLink, SharePicker } from './Share';
 import type { DeckHandle, GuideDef, SlideDef, Way } from './Deck';
 
 /** The library's own guide to a book. Interface text, not manifesto text. */
@@ -28,8 +28,13 @@ const GUIDE: GuideDef = {
       text: 'Pages lists everything in this book. Jump to any page, step to the book before or after, or go back to the shelf.',
     },
     {
+      sel: '[data-tour="share"]',
+      title: 'Share this page',
+      text: 'Share sends the link to the page you are on. Wherever it is pasted, the link shows the name of the book, a short description and a picture.',
+    },
+    {
       title: 'Share any line',
-      text: 'Tap a paragraph or a promise to copy a link straight to it, or to share it as a picture with the words exactly as printed.',
+      text: 'Tap a paragraph or a promise to copy a link that opens the manifesto at that exact line.',
     },
     {
       sel: '[data-tour="bar"]',
@@ -82,7 +87,7 @@ export function SectionDeck({
   pillarWord: string;
   pillarCount: number;
 }) {
-  const { go: travel } = useChrome();
+  const { go: travel, toast } = useChrome();
   const deck = useRef<DeckHandle>(null);
   const ghost = useRef<HTMLDivElement>(null);
   const [metrics, setMetrics] = useState<Record<string, Metrics> | null>(null);
@@ -150,7 +155,7 @@ export function SectionDeck({
             )}
             <h1>{s.title}</h1>
             <p className="hero-about" data-ui>
-              This book has {pages.length + 1} pages. Turn the page to begin. <b>Pages</b> jumps to any part, and tapping a line lets you share it.
+              This book has {pages.length + 1} pages. Turn the page to begin. <b>Pages</b> jumps to any part, and <b>Share</b> sends the link to the page you are on.
             </p>
           </div>
           {s.img && (
@@ -263,6 +268,7 @@ export function SectionDeck({
     <>
       <Deck
         guide={GUIDE}
+        onShare={() => shareLink(location.href, `${s.n ? s.n + ' ' : ''}${s.title}`, toast)}
         ways={ways}
         listTitle={`${s.n ? s.n + ' ' : ''}${s.title}`}
         ref={deck}

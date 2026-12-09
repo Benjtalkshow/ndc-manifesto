@@ -83,6 +83,7 @@ export function Deck({
   listen,
   ways,
   listTitle,
+  onShare,
 }: {
   slides: SlideDef[];
   ref?: Ref<DeckHandle>;
@@ -96,6 +97,8 @@ export function Deck({
   listen?: boolean;
   ways?: Way[];
   listTitle?: string;
+  /** offer to share the page that is showing */
+  onShare?: () => void;
 }) {
   const [cur, setCur] = useState(0);
   const [touring, setTouring] = useState(false);
@@ -349,6 +352,14 @@ export function Deck({
             </svg>
             <span>Pages</span>
           </button>
+          {onShare && (
+            <button type="button" className="tool" data-tour="share" onClick={onShare} title="Share the link to this page">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>Share</span>
+            </button>
+          )}
           {listen && voice.ok && (
             <>
               <button

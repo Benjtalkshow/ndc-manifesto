@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { CSSProperties, MouseEvent } from 'react';
+import type { CSSProperties } from 'react';
 import gsap from 'gsap';
 import { DoorLink, useChrome } from './Chrome';
 import { Deck } from './Deck';
@@ -124,6 +124,21 @@ const readLast = () => {
   }
 };
 
+/** The printed manifesto itself, as the PDF it was published in. */
+const PDF = '/NDC_Manifesto_2027-2031.pdf';
+function Download({ className = 'dl' }: { className?: string }) {
+  return (
+    <a className={className} href={PDF} download>
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path d="M12 4v11M7 11l5 5 5-5M5 20h14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <span>
+        Download the manifesto <small>PDF · 9.6 MB</small>
+      </span>
+    </a>
+  );
+}
+
 /** Shelf labels and the library's own guide. Interface text, not manifesto text. */
 const RUNS = ['Shelf 1 · Before the pillars', 'Shelf 2 · Pillars 01 to 06', 'Shelf 3 · Pillars 07 to 12', 'Shelf 4 · After the pillars'];
 const readMarks = () => {
@@ -145,7 +160,7 @@ const GUIDE: GuideDef = {
     {
       sel: '.run-1',
       title: 'Pick a book to read it',
-      text: 'Point at a book to pull it off the shelf, then click to open it. On a phone, tap once to pull it out and tap again to open it. The numbered books are the twelve pillars.',
+      text: 'Point at a book to pull it off the shelf, then click anywhere on it to open it. On a phone, just tap the book. The numbered books are the twelve pillars.',
     },
     {
       sel: '.run-0',
@@ -156,6 +171,11 @@ const GUIDE: GuideDef = {
       sel: '[data-tour="bar"]',
       title: 'Search and Contents',
       text: 'Search looks through every line of the manifesto. Contents lists all 22 books in order.',
+    },
+    {
+      sel: '.library-side .dl',
+      title: 'Download the manifesto',
+      text: 'This button saves the whole printed manifesto to your phone or computer as a PDF, to read offline, print, or send to someone.',
     },
     {
       sel: '[data-tour="turn"]',
@@ -201,14 +221,6 @@ function Shelf({ books, c }: { books: Book[]; c: CoverText }) {
   const tones = ['blue', 'ink', 'red'];
   const picked = on === null ? null : books[on];
 
-  const onClick = (e: MouseEvent, i: number) => {
-    // on a touch screen the first tap pulls the book out, the second opens it
-    if (window.matchMedia('(hover: none)').matches && on !== i) {
-      e.preventDefault();
-      e.stopPropagation();
-      setOn(i);
-    }
-  };
 
   return (
     <div className="library">
@@ -225,6 +237,7 @@ function Shelf({ books, c }: { books: Book[]; c: CoverText }) {
             )}
           </p>
         </div>
+        <div className="library-side">
         {last && (
           <Link className="resume" href={`/${last.slug}/#${last.id}`}>
             <small>Continue reading</small>
@@ -235,6 +248,8 @@ function Shelf({ books, c }: { books: Book[]; c: CoverText }) {
             <i style={{ width: `${Math.round(last.f * 100)}%` }} />
           </Link>
         )}
+          <Download />
+        </div>
       </header>
 
       <div className="shelf" data-scroll onMouseLeave={() => setOn(null)}>
@@ -257,7 +272,6 @@ function Shelf({ books, c }: { books: Book[]; c: CoverText }) {
                   style={style}
                   onMouseEnter={() => setOn(i)}
                   onFocus={() => setOn(i)}
-                  onClickCapture={(e: MouseEvent) => onClick(e, i)}
                   aria-label={`${b.n ? `${c.pillar} ${b.n}: ${b.title}` : b.title}${done ? ' (read)' : begun ? ' (started)' : ''}`}
                 >
                   <span className={`book book-${b.kind} bk-${tone}`}>
@@ -400,6 +414,7 @@ export function HomeDeck({ c, books, questions, judged }: { c: CoverText; books:
               <button type="button" className="back-search" onClick={openSearch}>
                 Search the manifesto
               </button>
+              <Download className="back-search alt dl-back" />
               <div className="prepared">
                 <span>{c.preparedBy}</span>
                 <img src="/img/park360.png" alt="Park 360" height="30" />
