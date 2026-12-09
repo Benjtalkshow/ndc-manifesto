@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Poppins } from 'next/font/google';
 import { cover, sections } from '@/content';
+import { Analytics } from '@vercel/analytics/next';
 import { Chrome } from '@/components/Chrome';
 import './globals.css';
 
@@ -46,6 +47,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Chrome nav={nav} brand={cover.footer} labels={{ contents: cover.contents, pillars: cover.pillars }}>
           {children}
         </Chrome>
+        {/* visitor counts on Vercel: no cookies, nothing sent when run locally */}
+        <Analytics />
       </body>
     </html>
   );
