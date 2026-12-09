@@ -12,11 +12,19 @@ const poppins = Poppins({
   display: 'swap',
 });
 
+const LIVE = 'https://ndc-manifesto-nu.vercel.app';
+/** The address link previews point at. A missing or malformed setting falls back to the live site. */
+function siteUrl() {
+  const set = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (set && /^https?:\/\//.test(set) && URL.canParse(set)) return new URL(set);
+  return new URL(LIVE);
+}
+
 export const metadata: Metadata = {
   title: { default: `${cover.footer}: ${cover.titleA} ${cover.titleB} ${cover.titleYears}`, template: `%s · ${cover.footer}` },
   description: `${cover.taglineBold} ${cover.tagline}`,
   // Link previews need full addresses. NEXT_PUBLIC_SITE_URL overrides the live address if it moves.
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://ndc-manifesto-nu.vercel.app'),
+  metadataBase: siteUrl(),
   openGraph: {
     type: 'website',
     siteName: cover.footer,
