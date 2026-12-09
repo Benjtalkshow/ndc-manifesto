@@ -36,7 +36,8 @@ Compares every manifesto string in `src/content` with the text of the PDF and li
 | `src/components/SectionDeck.tsx` | One section as a deck: title slide, paginated pages, deep links, reading bookmark. |
 | `src/components/HomeDeck.tsx` | The cover and its folding curtain, the 3D bookshelf, the question cards, the back cover. |
 | `src/components/Guide.tsx` | The first-visit guide. Also holds the read-aloud voice, which is switched off: pass `listen` to `Deck` in `SectionDeck.tsx` to bring it back. Interface text only, never manifesto text. |
-| `src/components/Share.tsx` | Tap a line to copy its link or share it as a picture. |
+| `src/components/Share.tsx` | Share the link to a page or to a single line. |
+| `scripts/og.mjs` | Builds the link-preview pictures in `public/og/` (logo beside each book's photo). Run after photos change. |
 | `src/components/Chrome.tsx` | Top bar, contents overlay, search, the transition between sections. |
 | `src/app/globals.css` | Colours, type and layout. |
 | `public/img/` | Photos and logos, cropped from the PDF by `scripts/crop.mjs`. |
@@ -46,3 +47,11 @@ Compares every manifesto string in `src/content` with the text of the PDF and li
 - Navigation labels such as "Start here", "The library is open" and "In this section".
 - Image descriptions for screen readers.
 - The pairing of each "How we ask to be judged" question with a pillar.
+
+## Link previews
+
+Every page carries a title, a description (the book's own opening words) and a preview picture, so a shared link shows properly in WhatsApp, X, Facebook and LinkedIn. Previews use the live address, https://ndc-manifesto-nu.vercel.app. If the site moves, build with the new one:
+
+```
+NEXT_PUBLIC_SITE_URL=https://your-domain.example npm run build
+```
