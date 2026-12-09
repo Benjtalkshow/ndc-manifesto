@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 import gsap from 'gsap';
+import { markTourSeen, Tour, tourSeen, useVoice } from './Guide';
+import type { Step } from './Guide';
 
 export interface SlideDef {
   key: string;
@@ -25,7 +27,20 @@ export interface DeckHandle {
 
 const TURN = -112;
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const locked = () => document.documentElement.classList.contains('locked');
+const locked = () => /\b(locked|guiding)\b/.test(document.documentElement.className);
+
+/** A way out of this deck, listed at the top of the page list. */
+export interface Way {
+  label: string;
+  sub?: string;
+  onClick: () => void;
+}
+export interface GuideDef {
+  id: string;
+  /** the slide the guide belongs to; without one it can open anywhere */
+  at?: number;
+  steps: Step[];
+}
 
 /** Counts up to a figure, then puts the printed text back exactly as it was. */
 function countUp(el: HTMLElement) {
@@ -64,6 +79,10 @@ export function Deck({
   nextLabel,
   onChange,
   onEdge,
+  guide,
+  listen,
+  ways,
+  listTitle,
 }: {
   slides: SlideDef[];
   ref?: Ref<DeckHandle>;
@@ -72,8 +91,15 @@ export function Deck({
   nextLabel?: string;
   onChange?: (i: number) => void;
   onEdge?: (dir: 1 | -1) => void;
+  guide?: GuideDef;
+  /** offer to read the pages aloud */
+  listen?: boolean;
+  ways?: Way[];
+  listTitle?: string;
 }) {
   const [cur, setCur] = useState(0);
+  const [touring, setTouring] = useState(false);
+  const [listing, setListing] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const els = useRef<(HTMLElement | null)[]>([]);
   const busy = useRef(false);
@@ -145,9 +171,63 @@ export function Deck({
     [go],
   );
 
+  // read aloud: at the end of a page the deck turns and the reading carries on
+  const voice = useVoice(
+    () => els.current[live.current.cur] ?? null,
+    () => {
+      const more = live.current.cur < live.current.slides.length - 1;
+      if (more) go(live.current.cur + 1);
+      return more;
+    },
+  );
+  const speaking = voice.state === 'on';
+  const { read: readPage } = voice;
+  useEffect(() => {
+    if (!speaking) return;
+    const t = setTimeout(readPage, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at]);
+
+  // the guide opens by itself once, the first time its slide is shown
+  useEffect(() => {
+    if (!guide || tourSeen(guide.id) || (guide.at !== undefined && guide.at !== at)) return;
+    const t = setTimeout(() => {
+      if (!locked()) setTouring(true);
+    }, 1300);
+    return () => clearTimeout(t);
+  }, [guide, at]);
+  const closeTour = useCallback(() => {
+    if (guide) markTourSeen(guide.id);
+    setTouring(false);
+  }, [guide]);
+  const openTour = () => {
+    if (!guide) return;
+    setListing(false);
+    if (guide.at !== undefined && guide.at !== at) setCur(guide.at);
+    setTouring(true);
+  };
+
+  useEffect(() => {
+    if (!listing) return;
+    document.documentElement.classList.add('guiding');
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setListing(false);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.documentElement.classList.remove('guiding');
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [listing]);
+
   useEffect(() => {
     const step = (dir: 1 | -1) => go(live.current.cur + dir);
-    const inScroller = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('.scrolly, .overlay, [data-noswipe]');
+    const inScroller = (t: EventTarget | null) => {
+      const el = t as HTMLElement | null;
+      if (el?.closest?.('.scrolly, .overlay, [data-noswipe]')) return true;
+      // a shelf that is taller than its slide scrolls; one that fits does not hold the wheel
+      const s = el?.closest?.<HTMLElement>('[data-scroll]');
+      return !!s && s.scrollHeight > s.clientHeight + 2;
+    };
 
     // one page per wheel gesture: a trackpad's momentum must not skip pages
     let last = 0;
@@ -177,14 +257,18 @@ export function Deck({
         e.preventDefault();
         step(-1);
       } else if (e.key === 'Home') go(0);
+      else if (e.key === '?') document.querySelector<HTMLElement>('[data-tour="help"]')?.click();
       else if (e.key === 'End') go(live.current.slides.length - 1);
     };
 
     let sx = 0;
     let sy = 0;
     let swiping = false;
+    let sideways = false;
     const onStart = (e: TouchEvent) => {
-      swiping = !locked() && !inScroller(e.target) && e.touches.length === 1;
+      // inside something that scrolls, only a sideways swipe turns the page
+      sideways = inScroller(e.target) && !(e.target as HTMLElement).closest?.('.overlay, [data-noswipe]');
+      swiping = !locked() && (sideways || !inScroller(e.target)) && e.touches.length === 1;
       sx = e.touches[0].clientX;
       sy = e.touches[0].clientY;
     };
@@ -192,6 +276,7 @@ export function Deck({
       if (!swiping) return;
       const dx = e.changedTouches[0].clientX - sx;
       const dy = e.changedTouches[0].clientY - sy;
+      if (sideways && Math.abs(dy) >= Math.abs(dx)) return;
       const d = Math.abs(dx) > Math.abs(dy) ? dx : dy;
       if (Math.abs(d) > 48) step(d < 0 ? 1 : -1);
     };
@@ -257,11 +342,55 @@ export function Deck({
             />
           ))}
         </div>
+        <div className="tools">
+          <button type="button" className="tool" data-tour="pages" onClick={() => setListing(true)} aria-haspopup="dialog" title="Every page here, and the ways out">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 5h4v4H4zM4 15h4v4H4zM11 7h9M11 17h9" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span>Pages</span>
+          </button>
+          {listen && voice.ok && (
+            <>
+              <button
+                type="button"
+                className={`tool${voice.state !== 'off' ? ' live' : ''}`}
+                data-tour="listen"
+                onClick={() => (voice.state === 'on' ? voice.pause() : voice.state === 'paused' ? voice.resume() : voice.read())}
+                aria-label={voice.state === 'on' ? 'Pause the reading' : voice.state === 'paused' ? 'Carry on reading aloud' : 'Read this page aloud'}
+                title={voice.state === 'on' ? 'Pause' : 'Read this page aloud'}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  {voice.state === 'on' ? (
+                    <path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                  ) : voice.state === 'paused' ? (
+                    <path d="M8 5l11 7-11 7z" fill="currentColor" />
+                  ) : (
+                    <path d="M4 9.5v5h3.5L12 18V6L7.5 9.5zM15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+                  )}
+                </svg>
+                <span>{voice.state === 'on' ? 'Pause' : voice.state === 'paused' ? 'Resume' : 'Listen'}</span>
+              </button>
+              {voice.state !== 'off' && (
+                <button type="button" className="tool" onClick={voice.stop} aria-label="Stop the reading" title="Stop">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M7 7h10v10H7z" fill="currentColor" />
+                  </svg>
+                </button>
+              )}
+            </>
+          )}
+          {guide && (
+            <button type="button" className="tool" data-tour="help" onClick={openTour} aria-label="How to use this library" title="How to use this library (?)">
+              <b aria-hidden="true">?</b>
+            </button>
+          )}
+        </div>
         <span className="count" aria-live="polite">
           {two(at + 1)}
           <i>/</i>
           {two(n)}
         </span>
+        <div className="turners" data-tour="turn">
         <button type="button" className="arrow" onClick={() => go(at - 1)} aria-label={at === 0 && prevLabel ? prevLabel : 'Previous page'} title={at === 0 ? prevLabel : undefined} disabled={at === 0 && !prevLabel}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M14.5 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -273,7 +402,68 @@ export function Deck({
             <path d="M9.5 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
+        </div>
       </div>
+
+      {listing && (
+        <div className="sheet-wrap" onClick={() => setListing(false)}>
+          <div className="sheet" data-noswipe role="dialog" aria-modal="true" aria-label="Pages" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-top">
+              <strong>{listTitle ?? 'Pages'}</strong>
+              <button type="button" onClick={() => setListing(false)} aria-label="Close">
+                Close <kbd>Esc</kbd>
+              </button>
+            </div>
+            {ways && ways.length > 0 && (
+              <div className="ways">
+                {ways.map((w) => (
+                  <button
+                    key={w.label + (w.sub ?? '')}
+                    type="button"
+                    onClick={() => {
+                      setListing(false);
+                      voice.stop();
+                      w.onClick();
+                    }}
+                  >
+                    <small>{w.label}</small>
+                    {w.sub && <span>{w.sub}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+            <ol className="sheet-list">
+              {slides.map((sl, i) => {
+                let name = sl.title;
+                let cont = false;
+                for (let k = i; !name && k >= 0; k--) {
+                  name = slides[k].title;
+                  cont = true;
+                }
+                return (
+                  <li key={sl.key}>
+                    <button
+                      type="button"
+                      className={i === at ? 'on' : ''}
+                      aria-current={i === at ? 'page' : undefined}
+                      onClick={() => {
+                        setListing(false);
+                        go(i);
+                      }}
+                    >
+                      <b>{two(i + 1)}</b>
+                      <span>{name}</span>
+                      {i === at ? <em>You are here</em> : cont && <em>continued</em>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        </div>
+      )}
+
+      {touring && guide && <Tour steps={guide.steps} onClose={closeTour} />}
     </div>
   );
 }

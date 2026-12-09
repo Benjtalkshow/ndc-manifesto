@@ -6,8 +6,8 @@ import type { CSSProperties, MouseEvent } from 'react';
 import gsap from 'gsap';
 import { DoorLink, useChrome } from './Chrome';
 import { Deck } from './Deck';
-import type { DeckHandle, SlideDef } from './Deck';
-import { LAST_KEY, type Last } from './SectionDeck';
+import type { DeckHandle, GuideDef, SlideDef } from './Deck';
+import { LAST_KEY, READ_KEY, type Last } from './SectionDeck';
 
 /* eslint-disable @next/next/no-img-element */
 
@@ -106,7 +106,7 @@ function Cover({ c, onOpen }: { c: CoverText; onOpen: () => void }) {
         ))}
       </div>
       <button type="button" className="open-cue">
-        <span>Open</span>
+        <span>Open the library</span>
         <i />
       </button>
     </div>
@@ -124,6 +124,52 @@ const readLast = () => {
   }
 };
 
+/** Shelf labels and the library's own guide. Interface text, not manifesto text. */
+const RUNS = ['Shelf 1 · Before the pillars', 'Shelf 2 · Pillars 01 to 06', 'Shelf 3 · Pillars 07 to 12', 'Shelf 4 · After the pillars'];
+const readMarks = () => {
+  try {
+    return localStorage.getItem(READ_KEY);
+  } catch {
+    return null;
+  }
+};
+const GUIDE: GuideDef = {
+  id: 'library',
+  at: 1,
+  steps: [
+    {
+      sel: '.shelf',
+      title: 'This is a library',
+      text: 'The manifesto is shelved here as 22 books. Each book is one part of the plan, with every word and picture of the printed edition.',
+    },
+    {
+      sel: '.run-1',
+      title: 'Pick a book to read it',
+      text: 'Point at a book to pull it off the shelf, then click to open it. On a phone, tap once to pull it out and tap again to open it. The numbered books are the twelve pillars.',
+    },
+    {
+      sel: '.run-0',
+      title: 'Read in any order',
+      text: 'The pale books come before the pillars, starting with the foreword. The black books come after them, ending with the sources. Start wherever you like.',
+    },
+    {
+      sel: '[data-tour="bar"]',
+      title: 'Search and Contents',
+      text: 'Search looks through every line of the manifesto. Contents lists all 22 books in order.',
+    },
+    {
+      sel: '[data-tour="turn"]',
+      title: 'There is more after the shelf',
+      text: 'These arrows turn the page. So do a swipe, a scroll, and the arrow keys. The next page holds ten questions; each one opens a pillar.',
+    },
+    {
+      sel: '[data-tour="help"]',
+      title: 'See this guide again',
+      text: 'Press this button, or the ? key, whenever you want the guide back.',
+    },
+  ],
+};
+
 function Shelf({ books, c }: { books: Book[]; c: CoverText }) {
   const [on, setOn] = useState<number | null>(null);
   const raw = useSyncExternalStore(noop, readLast, () => null);
@@ -134,6 +180,16 @@ function Shelf({ books, c }: { books: Book[]; c: CoverText }) {
       return null;
     }
   }, [raw]);
+
+  const rawRead = useSyncExternalStore(noop, readMarks, () => null);
+  const read = useMemo<Record<string, number>>(() => {
+    try {
+      return rawRead ? JSON.parse(rawRead) : {};
+    } catch {
+      return {};
+    }
+  }, [rawRead]);
+  const finished = books.filter((b) => (read[b.slug] ?? 0) >= 1).length;
 
   const runs = useMemo(() => {
     const idx = books.map((b, i) => ({ b, i }));
@@ -157,7 +213,18 @@ function Shelf({ books, c }: { books: Book[]; c: CoverText }) {
   return (
     <div className="library">
       <header className="library-head">
-        <h2>{c.contents}</h2>
+        <div className="library-title">
+          <h2>{c.contents}</h2>
+          <p className="library-intro">
+            <strong>Welcome to the NDC Manifesto Library.</strong> Every part of the manifesto is a book on these shelves. Pick any book, as you would in a library, to open it and read.
+            {finished > 0 && (
+              <b>
+                {' '}
+                You have read {finished} of {books.length}.
+              </b>
+            )}
+          </p>
+        </div>
         {last && (
           <Link className="resume" href={`/${last.slug}/#${last.id}`}>
             <small>Continue reading</small>
@@ -170,11 +237,13 @@ function Shelf({ books, c }: { books: Book[]; c: CoverText }) {
         )}
       </header>
 
-      <div className="shelf" onMouseLeave={() => setOn(null)}>
+      <div className="shelf" data-scroll onMouseLeave={() => setOn(null)}>
         {runs.map((run, r) => (
           <div key={r} className={`run run-${r}`}>
             {run.map(({ b, i }, k) => {
               const tone = b.kind === 'pillar' ? tones[(k + (r === 2 ? run.length : 0)) % 3] : b.kind === 'front' ? 'cream' : 'ink';
+              const done = (read[b.slug] ?? 0) >= 1;
+              const begun = (read[b.slug] ?? 0) > 0;
               const style = {
                 ['--tall' as string]: [0.94, 1, 0.9, 0.97, 0.92, 1, 0.95, 0.89, 0.98, 0.93, 1, 0.91][(i * 5) % 12],
                 ['--far' as string]: i / (books.length - 1),
@@ -184,13 +253,15 @@ function Shelf({ books, c }: { books: Book[]; c: CoverText }) {
                   key={b.slug}
                   href={`/${b.slug}/`}
                   curtain={{ n: b.n, title: b.title, tone: tone === 'cream' ? 'ink' : tone }}
-                  className={`book book-${b.kind} bk-${tone}${on === i ? ' out' : ''}`}
+                  className={`slot${on === i ? ' out' : ''}`}
                   style={style}
                   onMouseEnter={() => setOn(i)}
                   onFocus={() => setOn(i)}
                   onClickCapture={(e: MouseEvent) => onClick(e, i)}
-                  aria-label={b.n ? `${c.pillar} ${b.n}: ${b.title}` : b.title}
+                  aria-label={`${b.n ? `${c.pillar} ${b.n}: ${b.title}` : b.title}${done ? ' (read)' : begun ? ' (started)' : ''}`}
                 >
+                  <span className={`book book-${b.kind} bk-${tone}`}>
+                  {(done || begun) && <i className={`ribbon${done ? '' : ' part'}`} aria-hidden="true" />}
                   <span className="book-spine">
                     {b.n && <b>{b.n}</b>}
                     <span>{b.title}</span>
@@ -201,10 +272,12 @@ function Shelf({ books, c }: { books: Book[]; c: CoverText }) {
                     <strong>{b.title}</strong>
                   </span>
                   <span className="book-top" aria-hidden="true" />
+                  </span>
                 </DoorLink>
               );
             })}
             <span className="plank" aria-hidden="true" />
+            <span className="run-label">{RUNS[r]}</span>
           </div>
         ))}
       </div>
@@ -221,6 +294,7 @@ function Shelf({ books, c }: { books: Book[]; c: CoverText }) {
           </>
         ) : (
           <em>
+            Pick a book to open it ·{' '}
             {books.filter((b) => b.kind === 'pillar').length} {c.pillars.toLowerCase()} · {books.length} volumes
           </em>
         )}
@@ -236,6 +310,7 @@ function Questions({ qs, heading, pillar }: { qs: Question[]; heading: string; p
   return (
     <div className="asks">
       <h2>{heading}</h2>
+      <p className="asks-intro">Ten questions. Point at a card, or tap it, to turn it over. Then open the pillar on its other side.</p>
       <ol className="ask-grid">
         {qs.map((x, i) => (
           <li key={i} className={`ask${on === i ? ' on' : ''}`} onMouseEnter={() => setOn(i)} onMouseLeave={() => setOn(null)}>
@@ -319,6 +394,9 @@ export function HomeDeck({ c, books, questions, judged }: { c: CoverText; books:
                   <span>{c.motto}</span>
                 </div>
               </div>
+              <button type="button" className="back-search alt" onClick={() => deck.current?.go(1)}>
+                Back to the shelf
+              </button>
               <button type="button" className="back-search" onClick={openSearch}>
                 Search the manifesto
               </button>
@@ -327,7 +405,7 @@ export function HomeDeck({ c, books, questions, judged }: { c: CoverText; books:
                 <img src="/img/park360.png" alt="Park 360" height="30" />
               </div>
             </div>
-            <p className="edition">Reading edition of the printed manifesto. The wording is as printed.</p>
+            <p className="edition">This is the back cover. Go back to the shelf to pick another book, or search for a word. Reading edition of the printed manifesto. The wording is as printed.</p>
           </div>
         ),
       },
@@ -356,6 +434,8 @@ export function HomeDeck({ c, books, questions, judged }: { c: CoverText; books:
         if (location.hash !== want) history.replaceState(null, '', want || location.pathname);
       }}
       folio={<span>{c.party}</span>}
+      guide={GUIDE}
+      listTitle="This library"
     />
   );
 }
