@@ -35,6 +35,8 @@ Compares every manifesto string in `src/content` with the text of the PDF and li
 | `src/components/Deck.tsx` | The slide engine: page turns, wheel, swipe and keyboard input, the page rail. |
 | `src/components/SectionDeck.tsx` | One section as a deck: title slide, paginated pages, deep links, reading bookmark. |
 | `src/components/HomeDeck.tsx` | The cover and its folding curtain, the 3D bookshelf, the question cards, the back cover. |
+| `src/components/Guide.tsx` | The first-visit guide. Also holds the read-aloud voice, which is switched off: pass `listen` to `Deck` in `SectionDeck.tsx` to bring it back. Interface text only, never manifesto text. |
+| `src/components/Share.tsx` | Tap a line to copy its link or share it as a picture. |
 | `src/components/Chrome.tsx` | Top bar, contents overlay, search, the transition between sections. |
 | `src/app/globals.css` | Colours, type and layout. |
 | `public/img/` | Photos and logos, cropped from the PDF by `scripts/crop.mjs`. |

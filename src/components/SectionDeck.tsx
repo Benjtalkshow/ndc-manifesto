@@ -6,11 +6,49 @@ import { buildGroups, paginate, PageView } from './atoms';
 import type { Doors, Metrics } from './atoms';
 import { useChrome } from './Chrome';
 import { Deck } from './Deck';
-import type { DeckHandle, SlideDef } from './Deck';
+import { SharePicker } from './Share';
+import type { DeckHandle, GuideDef, SlideDef, Way } from './Deck';
+
+/** The library's own guide to a book. Interface text, not manifesto text. */
+const GUIDE: GuideDef = {
+  id: 'book',
+  steps: [
+    {
+      title: 'You have opened a book',
+      text: 'Each book is read one page at a time, so there is never a long scroll. Every word and picture of the printed manifesto is here, in the same order.',
+    },
+    {
+      sel: '[data-tour="turn"]',
+      title: 'Turn the page',
+      text: 'Use these arrows, swipe, scroll, or press the arrow keys. On the last page the arrow carries you into the next book.',
+    },
+    {
+      sel: '[data-tour="pages"]',
+      title: 'Go anywhere from here',
+      text: 'Pages lists everything in this book. Jump to any page, step to the book before or after, or go back to the shelf.',
+    },
+    {
+      title: 'Share any line',
+      text: 'Tap a paragraph or a promise to copy a link straight to it, or to share it as a picture with the words exactly as printed.',
+    },
+    {
+      sel: '[data-tour="bar"]',
+      title: 'Search, text size and Contents',
+      text: 'Search looks through every line of the manifesto. Aa makes the text larger or switches to high contrast. Contents shows all 22 books at once.',
+    },
+    {
+      sel: '[data-tour="help"]',
+      title: 'See this guide again',
+      text: 'Press this button, or the ? key, whenever you want the guide back.',
+    },
+  ],
+};
 
 /* eslint-disable @next/next/no-img-element */
 
 export const LAST_KEY = 'ndc-manifesto:last';
+/** how far each book has been read: slug → 0…1 */
+export const READ_KEY = 'ndc-manifesto:read';
 export interface Last {
   slug: string;
   title: string;
@@ -93,6 +131,10 @@ export function SectionDeck({
       mark: true,
       node: (
         <div className={`hero hero-${s.kind}${s.img ? '' : ' no-img'}`}>
+          <p className="hero-hint" aria-hidden="true">
+            <span className="only-touch">Swipe</span>
+            <span className="only-mouse">Scroll or press →</span> to turn the page
+          </p>
           <div className="hero-text">
             {s.kind === 'pillar' ? (
               <>
@@ -107,6 +149,9 @@ export function SectionDeck({
               s.eyebrow && <p className="hero-tag">{s.eyebrow}</p>
             )}
             <h1>{s.title}</h1>
+            <p className="hero-about" data-ui>
+              This book has {pages.length + 1} pages. Turn the page to begin. <b>Pages</b> jumps to any part, and tapping a line lets you share it.
+            </p>
           </div>
           {s.img && (
             <figure className="hero-img">
@@ -187,6 +232,11 @@ export function SectionDeck({
         try {
           localStorage.setItem(LAST_KEY, JSON.stringify({ slug: s.slug, title: s.title, n: s.n, id, f: i / pages.length } satisfies Last));
         } catch {}
+      try {
+        const all: Record<string, number> = JSON.parse(localStorage.getItem(READ_KEY) ?? '{}');
+        const f = pages.length ? i / pages.length : 0;
+        if (f > (all[s.slug] ?? 0)) localStorage.setItem(READ_KEY, JSON.stringify({ ...all, [s.slug]: f }));
+      } catch {}
     },
     [first, pages.length, s],
   );
@@ -200,9 +250,21 @@ export function SectionDeck({
     [next, prev, travel],
   );
 
+  const ways = useMemo<Way[]>(
+    () => [
+      { label: 'Back to the shelf', sub: 'All 22 books', onClick: () => travel('/#library', null, { title: '', tone: 'ink' }) },
+      ...(prev ? [{ label: 'Previous book', sub: `${prev.n ? prev.n + ' ' : ''}${prev.title}`, onClick: () => travel(`/${prev.slug}/`, null, { n: prev.n, title: prev.title, tone: prev.n ? 'blue' : 'ink' }) }] : []),
+      ...(next ? [{ label: 'Next book', sub: `${next.n ? next.n + ' ' : ''}${next.title}`, onClick: () => travel(`/${next.slug}/`, null, { n: next.n, title: next.title, tone: next.n ? 'blue' : 'ink' }) }] : []),
+    ],
+    [prev, next, travel],
+  );
+
   return (
     <>
       <Deck
+        guide={GUIDE}
+        ways={ways}
+        listTitle={`${s.n ? s.n + ' ' : ''}${s.title}`}
         ref={deck}
         slides={slides}
         onChange={onChange}
@@ -216,6 +278,7 @@ export function SectionDeck({
           </>
         }
       />
+      <SharePicker book={`${s.n ? s.n + ' ' : ''}${s.title}`} />
       <div className="ghost" ref={ghost} aria-hidden="true">
         {groups
           .filter((g) => g.layout !== 'solo')
